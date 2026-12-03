@@ -20,7 +20,7 @@ async function loadMaster(f){
   const data=rows.map(r=>({id:s(r[idKey]),serial:s(r.TerminalSerial),status:s(r.StatusName),name:s(r.MerchantName),gov:s(r.GovernorateName),sup:s(r.Supervisor),user:s(r.UserName)}));
   master={at:Date.now(),file:f.name,data};await kvSet('master',master);init();
 }
-async function loadBal(f){
+async function loadBal(f){repInit=false;
   const rows=await readFile(f);
   if(!rows.length||!('Main_ACCOUNT_CODE' in rows[0])){alert('الملف ده مش شيت الأرصدة (مفيش عمود Main_ACCOUNT_CODE)');return}
   const data=rows.map(r=>({id:s(r.Main_ACCOUNT_CODE),main:num(r.main_balance),air:num(r.Airtime_BALANCE),cin:num(r.CashIn_BALANCE),cout:num(r.CashOut_and_Purchase_BALANCE),pts:num(r.Super_Points_BALANCE),nota:num(r.Nota_Dues),sup:s(r.Supervisor),user:s(r.UserName),name:s(r['المحل']).startsWith('=')?'':s(r['المحل'])}));
@@ -40,19 +40,22 @@ function init(){
   byId=new Map();if(master)master.data.forEach(m=>byId.set(m.id,m));
   fillSelects();render();
 }
+let supSel=new Set(),repSel=new Set(),repInit=false;
+const allSups=()=>bal?[...new Set(bal.data.map(r=>r.sup))].sort():[];
+const availReps=()=>bal?[...new Set(bal.data.filter(r=>!supSel.size||supSel.has(r.sup)).map(r=>r.user))].sort():[];
 function fillSelects(){
-  const curS=$('sup').value,curR=$('rep').value;
-  const sups=bal?[...new Set(bal.data.map(r=>r.sup))].sort():[];
-  $('sup').innerHTML='<option value="">كل المشرفين</option>'+sups.map(r=>`<option>${esc(r)}</option>`).join('');
-  if(sups.includes(curS))$('sup').value=curS;
-  fillReps(curR);
+  const sups=allSups();supSel=new Set([...supSel].filter(s=>sups.includes(s)));
+  const av=availReps();
+  if(!repInit)repSel=new Set(av);else repSel=new Set([...repSel].filter(r=>av.includes(r)));
+  if(bal)repInit=true;drawLists();
 }
-function fillReps(keep){
-  const sv=$('sup').value;
-  const reps=bal?[...new Set(bal.data.filter(r=>!sv||r.sup===sv).map(r=>r.user))].sort():[];
-  $('rep').innerHTML='<option value="">كل المناديب</option>'+reps.map(r=>`<option>${esc(r)}</option>`).join('');
-  if(keep&&reps.includes(keep))$('rep').value=keep;
-}
+function chkList(id,items,sel,cb){
+  const box=$(id);box.innerHTML=items.map(x=>`<label class="ck"><input type="checkbox" value="${esc(x)}"${sel.has(x)?' checked':''}><span>${esc(x)}</span></label>`).join('')||'<div class="muted">-</div>';
+  box.querySelectorAll('input').forEach(i=>i.onchange=()=>{i.checked?sel.add(i.value):sel.delete(i.value);cb()})}
+function drawLists(){
+  chkList('supList',allSups(),supSel,()=>{repSel=new Set(availReps());drawLists();render()});
+  const av=availReps();chkList('repList',av,repSel,()=>{drawLists2();render()});drawLists2()}
+function drawLists2(){const n=availReps().length;$('repCount').textContent=`${repSel.size} / ${n}`;$('supCount').textContent=supSel.size?String(supSel.size):'الكل'}
 const enriched=()=>bal.data.map(r=>{const m=byId.get(r.id);return{...r,shop:m?m.name:(r.name||''),serial:m?m.serial:'',status:m?m.status:'',matched:!!m}});
 
 function groupByRep(rows){const g=new Map();rows.forEach(r=>{if(!g.has(r.user))g.set(r.user,[]);g.get(r.user).push(r)});return[...g.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([user,rows])=>({user,sup:rows[0].sup,rows}))}
@@ -61,20 +64,20 @@ function extraCols(rows){const on=xcOn();return XC.filter(c=>on.includes(c.k)&&r
 function render(){
   if(!bal){$('tbl').innerHTML='';$('cards').innerHTML='<div class="muted">ارفع الملفين عشان تبدأ</div>';['bImg','bZip','bPdf','bTxt'].forEach(i=>$(i).disabled=true);return}
   localStorage.setItem('th',JSON.stringify(th()));
-  const t=th(),all=enriched(),sup=$('sup').value,rep=$('rep').value,st=$('status').value,q=$('q').value.trim().toLowerCase();
+  const t=th(),all=enriched(),st=$('status').value,q=$('q').value.trim().toLowerCase();
   // cards
-  const g={};all.filter(r=>!sup||r.sup===sup).forEach(r=>{const o=g[r.user]=g[r.user]||{sup:r.sup,n:0,red:0,yellow:0};const c=cls(r,t);o.n++;if(c.red)o.red++;if(c.yellow)o.yellow++});
-  $('cards').innerHTML=Object.keys(g).sort().map(k=>`<button class="card${rep===k?' on':''}" data-rep="${esc(k)}" data-sup="${esc(g[k].sup)}"><b>${esc(k)}</b><small>${esc(g[k].sup)} · ${g[k].n} حساب</small><span class="pills"><span class="pill r">${g[k].red} أحمر</span><span class="pill y">${g[k].yellow} أصفر</span></span></button>`).join('');
-  [...$('cards').querySelectorAll('.card')].forEach(c=>c.onclick=()=>{if($('rep').value===c.dataset.rep){$('rep').value=''}else{$('sup').value=c.dataset.sup;fillReps(c.dataset.rep);$('rep').value=c.dataset.rep}render();$('tbl').scrollIntoView({behavior:'smooth',block:'start'})});
+  const g={};all.filter(r=>!supSel.size||supSel.has(r.sup)).forEach(r=>{const o=g[r.user]=g[r.user]||{sup:r.sup,n:0,red:0,yellow:0};const c=cls(r,t);o.n++;if(c.red)o.red++;if(c.yellow)o.yellow++});
+  $('cards').innerHTML=Object.keys(g).sort().map(k=>`<button class="card${repSel.has(k)&&repSel.size<availReps().length?' on':''}" data-rep="${esc(k)}" data-sup="${esc(g[k].sup)}"><b>${esc(k)}</b><small>${esc(g[k].sup)} · ${g[k].n} حساب</small><span class="pills"><span class="pill r">${g[k].red} أحمر</span><span class="pill y">${g[k].yellow} أصفر</span></span></button>`).join('');
+  [...$('cards').querySelectorAll('.card')].forEach(c=>c.onclick=()=>{const n=availReps().length;if(repSel.size===1&&repSel.has(c.dataset.rep))repSel=new Set(availReps());else repSel=new Set([c.dataset.rep]);drawLists();render();$('tbl').scrollIntoView({behavior:'smooth',block:'start'})});
   // table
   view=all.filter(r=>{
-    if(sup&&r.sup!==sup)return false;if(rep&&r.user!==rep)return false;if(st&&r.status!==st)return false;
+    if(supSel.size&&!supSel.has(r.sup))return false;if(!repSel.has(r.user))return false;if(st&&r.status!==st)return false;
     const c=cls(r,t);
     if(showMode==='flag'&&!c.red&&!c.yellow)return false;if(showMode==='red'&&!c.red)return false;if(showMode==='yellow'&&!c.yellow)return false;
     if(q&&!(r.shop.toLowerCase().includes(q)||r.serial.toLowerCase().includes(q)||r.id.includes(q)||r.user.toLowerCase().includes(q)))return false;
     return true}).sort((a,b)=>a.main-b.main);
-  const groups=groupByRep(view);
-  $('tTitle').textContent=(rep||(sup?'كل مناديب '+sup:'كل المناديب'))+` (${view.length})`;
+  const groups=groupByRep(view);const rep=repSel.size===1?[...repSel][0]:'',sup=supSel.size?[...supSel].join('، '):'';
+  $('tTitle').textContent=(rep||(repSel.size<availReps().length?`${repSel.size} مندوب مختار`:(sup?'كل مناديب '+sup:'كل المناديب')))+` (${view.length})`;
   $('note').textContent=master?(rep?'':groups.length+' مندوب'):'ارفع ملف الماكينات عشان تظهر الأسماء';
   const ex=extraCols(view),showRep=!rep;
   $('tbl').innerHTML='<tr><th>كود الحساب</th><th>المحل</th><th class="n">الرئيسي</th><th class="n">الإيرتايم</th>'+ex.map(c=>`<th class="n">${c.l}</th>`).join('')+(showRep?'<th>المندوب</th>':'')+'</tr>'
@@ -156,7 +159,7 @@ function makeZip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
   const cd=cat(...cen);parts.push(cd,cat(u32(0x06054b50),u16(0),u16(0),u16(files.length),u16(files.length),u32(cd.length),u32(off),u16(0)));
   return new Blob(parts,{type:'application/zip'})}
 $('bZip').onclick=async()=>{const files=[];for(const g of groups()){const b=await blobOf(drawRep(g));files.push({name:`${safe(g.user)}.png`,data:new Uint8Array(await b.arrayBuffer())})}
-  const u=URL.createObjectURL(makeZip(files));dl(u,`${safe($('sup').value||'all')}_${stamp()}.zip`);setTimeout(()=>URL.revokeObjectURL(u),15000)};
+  const u=URL.createObjectURL(makeZip(files));dl(u,`${safe([...supSel].join('+')||'all')}_${stamp()}.zip`);setTimeout(()=>URL.revokeObjectURL(u),15000)};
 
 // PDF: one page per rep, no library
 function makePdf(pages){const enc=new TextEncoder(),parts=[],offs=[];let len=0;
@@ -175,7 +178,7 @@ function makePdf(pages){const enc=new TextEncoder(),parts=[],offs=[];let len=0;
   push('trailer\n<< /Size '+total+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF');return new Blob(parts,{type:'application/pdf'})}
 const dataUrlBytes=u=>{const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a};
 $('bPdf').onclick=()=>{const pg=groups().map(g=>{const cv=drawRep(g);return{jpeg:dataUrlBytes(cv.toDataURL('image/jpeg',0.92)),w:cv.width,h:cv.height}});
-  const u=URL.createObjectURL(makePdf(pg));dl(u,`${safe($('rep').value||$('sup').value||'all')}_${stamp()}.pdf`);setTimeout(()=>URL.revokeObjectURL(u),15000)};
+  const u=URL.createObjectURL(makePdf(pg));dl(u,`${safe(repSel.size===1?[...repSel][0]:([...supSel].join('+')||'all'))}_${stamp()}.pdf`);setTimeout(()=>URL.revokeObjectURL(u),15000)};
 
 $('bTxt').onclick=async()=>{const t=th(),gs=groups();
   const txt=gs.map(g=>{const ex=extraCols(g.rows);
@@ -184,8 +187,8 @@ $('bTxt').onclick=async()=>{const t=th(),gs=groups();
 
 $('fMaster').onchange=e=>e.target.files[0]&&loadMaster(e.target.files[0]);
 $('fBal').onchange=e=>e.target.files[0]&&loadBal(e.target.files[0]);
-$('sup').oninput=()=>{fillReps('');render()};
-['rep','thMain','thAir','status','q'].forEach(i=>$(i).oninput=render);
+$('repAll').onclick=()=>{repSel=new Set(availReps());drawLists();render()};$('repNone').onclick=()=>{repSel=new Set();drawLists();render()};$('supAll').onclick=()=>{supSel=new Set(allSups());repSel=new Set(availReps());drawLists();render()};$('supNone').onclick=()=>{supSel=new Set();repSel=new Set(availReps());drawLists();render()};
+['thMain','thAir','status','q'].forEach(i=>$(i).oninput=render);
 document.querySelectorAll('.xc').forEach(c=>c.onchange=render);
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{showMode=b.dataset.v;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));render()});
 try{const t=JSON.parse(localStorage.getItem('th'));if(t){$('thMain').value=t.main;$('thAir').value=t.air}}catch(e){}
