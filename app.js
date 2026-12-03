@@ -34,10 +34,21 @@ function init(){
   $('bInfo').textContent=bal?`${bal.data.length.toLocaleString()} حساب، ${bal.file}، ${fmtDate(bal.at)}`:'لم يُرفع بعد';
   $('stamp').textContent=bal?'آخر شيت: '+fmtDate(bal.at):'';
   byId=new Map(); if(master)master.data.forEach(m=>byId.set(m.id,m));
-  const cur=$('rep').value; const reps=bal?[...new Set(bal.data.map(r=>r.sup))].sort():[];
-  $('rep').innerHTML='<option value="">كل المناديب</option>'+reps.map(r=>`<option>${r}</option>`).join('');
-  if(reps.includes(cur))$('rep').value=cur; else if(reps.includes('Morsy.Mohamed')&&!cur)$('rep').value='Morsy.Mohamed';
+  fillSelects();
   render();
+}
+function fillSelects(){
+  const curS=$('sup').value,curR=$('rep').value;
+  const sups=bal?[...new Set(bal.data.map(r=>r.sup))].sort():[];
+  $('sup').innerHTML='<option value="">كل المشرفين</option>'+sups.map(r=>`<option>${esc(r)}</option>`).join('');
+  if(sups.includes(curS))$('sup').value=curS;
+  fillReps(curR);
+}
+function fillReps(keep){
+  const sv=$('sup').value;
+  const reps=bal?[...new Set(bal.data.filter(r=>!sv||r.sup===sv).map(r=>r.user))].sort():[];
+  $('rep').innerHTML='<option value="">كل المناديب</option>'+reps.map(r=>`<option>${esc(r)}</option>`).join('');
+  if(keep&&reps.includes(keep))$('rep').value=keep;
 }
 function enriched(){
   return bal.data.map(r=>{const m=byId.get(r.id);return{...r,shop:m?m.name:(r.name||''),serial:m?m.serial:'',status:m?m.status:'',gov:m?m.gov:'',matched:!!m}})
@@ -46,14 +57,16 @@ function render(){
   if(!bal){$('tbl').innerHTML='';$('sum').innerHTML='';return}
   localStorage.setItem('th',JSON.stringify(th()));
   const t=th(), all=enriched();
-  // summary
-  const g={};all.forEach(r=>{const o=g[r.sup]=g[r.sup]||{n:0,red:0,yellow:0};const c=cls(r,t);o.n++;if(c.red)o.red++;if(c.yellow)o.yellow++});
-  $('sum').innerHTML='<tr><th>المندوب</th><th class="n">الحسابات</th><th class="n">أحمر</th><th class="n">أصفر</th></tr>'+Object.keys(g).sort().map(k=>`<tr class="clk" data-rep="${k}"><td>${k}</td><td class="n">${g[k].n}</td><td class="n red">${g[k].red}</td><td class="n yellow">${g[k].yellow}</td></tr>`).join('');
-  [...$('sum').querySelectorAll('tr[data-rep]')].forEach(tr=>tr.onclick=()=>{$('rep').value=tr.dataset.rep;render();window.scrollTo({top:$('tbl').offsetTop-200,behavior:'smooth'})});
+  // summary per rep (UserName), limited to the chosen supervisor
+  const sv0=$('sup').value;
+  const g={};all.filter(r=>!sv0||r.sup===sv0).forEach(r=>{const o=g[r.user]=g[r.user]||{sup:r.sup,n:0,red:0,yellow:0};const c=cls(r,t);o.n++;if(c.red)o.red++;if(c.yellow)o.yellow++});
+  $('sum').innerHTML='<tr><th>المندوب</th><th>المشرف</th><th class="n">الحسابات</th><th class="n">أحمر</th><th class="n">أصفر</th></tr>'+Object.keys(g).sort().map(k=>`<tr class="clk" data-rep="${esc(k)}" data-sup="${esc(g[k].sup)}"><td>${esc(k)}</td><td>${esc(g[k].sup)}</td><td class="n">${g[k].n}</td><td class="n red">${g[k].red}</td><td class="n yellow">${g[k].yellow}</td></tr>`).join('');
+  [...$('sum').querySelectorAll('tr[data-rep]')].forEach(tr=>tr.onclick=()=>{$('sup').value=tr.dataset.sup;fillReps(tr.dataset.rep);$('rep').value=tr.dataset.rep;render();window.scrollTo({top:$('tbl').offsetTop-200,behavior:'smooth'})});
   // table
-  const rep=$('rep').value, show=$('show').value, st=$('status').value, q=$('q').value.trim().toLowerCase();
+  const sup=$('sup').value, rep=$('rep').value, show=$('show').value, st=$('status').value, q=$('q').value.trim().toLowerCase();
   view=all.filter(r=>{
-    if(rep&&r.sup!==rep)return false;
+    if(sup&&r.sup!==sup)return false;
+    if(rep&&r.user!==rep)return false;
     if(st&&r.status!==st)return false;
     const c=cls(r,t);
     if(show==='flag'&&!c.red&&!c.yellow)return false;
@@ -61,10 +74,10 @@ function render(){
     if(show==='yellow'&&!c.yellow)return false;
     if(q&&!(r.shop.toLowerCase().includes(q)||r.serial.toLowerCase().includes(q)||r.id.includes(q)||r.user.toLowerCase().includes(q)))return false;
     return true}).sort((a,b)=>a.main-b.main);
-  $('tTitle').textContent=(rep||'كل المناديب')+` (${view.length})`;
+  $('tTitle').textContent=(rep||(sup?'كل مناديب '+sup:'كل المناديب'))+` (${view.length})`;
   const nm=all.filter(r=>!r.matched).length;
   $('note').textContent=master?'':'ارفع ملف الماكينات عشان تظهر أسماء المحلات';
-  $('tbl').innerHTML='<tr><th>كود الحساب</th><th>المحل</th><th>السيريال</th><th class="n">الرئيسي</th><th class="n">الإيرتايم</th><th>الحالة</th></tr>'+view.map(r=>{const c=cls(r,t);return`<tr><td>${r.id}</td><td>${esc(r.shop)||'<span class=muted>غير معروف</span>'}</td><td>${esc(r.serial)}</td><td class="n ${c.red?'red':''}">${fmt(r.main)}</td><td class="n ${c.yellow?'yellow':''}">${fmt(r.air)}</td><td>${esc(r.status)}</td></tr>`}).join('');
+  $('tbl').innerHTML='<tr><th>كود الحساب</th><th>المحل</th><th>المندوب</th><th>المشرف</th><th>السيريال</th><th class="n">الرئيسي</th><th class="n">الإيرتايم</th><th>الحالة</th></tr>'+view.map(r=>{const c=cls(r,t);return`<tr><td>${r.id}</td><td>${esc(r.shop)||'<span class=muted>غير معروف</span>'}</td><td>${esc(r.user)}</td><td>${esc(r.sup)}</td><td>${esc(r.serial)}</td><td class="n ${c.red?'red':''}">${fmt(r.main)}</td><td class="n ${c.yellow?'yellow':''}">${fmt(r.air)}</td><td>${esc(r.status)}</td></tr>`}).join('');
   ['bImg','bPdf','bTxt'].forEach(i=>$(i).disabled=!view.length);
   const um=master?all.filter(r=>!r.matched):[];
   $('unm').hidden=!um.length;
@@ -82,12 +95,13 @@ function drawPage(rows,pg,total){
   const font=(sz,b)=>`${b?'bold ':''}${sz}px Tahoma,Arial,sans-serif`;
   x.direction='rtl';x.textBaseline='middle';
   x.fillStyle='#0b3a6e';x.fillRect(0,0,W,60);
-  x.fillStyle='#fff';x.font=font(22,1);x.textAlign='right';x.fillText(($('rep').value||'كل المناديب')+'  -  الأرصدة',W-16,30);
+  x.fillStyle='#fff';x.font=font(22,1);x.textAlign='right';x.fillText(expTitle()+'  -  الأرصدة',W-16,30);
   x.font=font(13);x.textAlign='left';x.direction='ltr';x.fillText(`${bal?fmtDate(bal.at):''}  |  ${pg}/${total}`,16,30);
   x.direction='rtl';x.fillStyle='#334155';x.font=font(13);x.textAlign='right';
   x.fillText(`الأحمر: الرئيسي أقل من ${t.main}    الأصفر: الإيرتايم أقل من ${t.air}`,W-16,76);
   // columns (x ranges): code, shop, main, air  (RTL layout: code at right)
-  const cols=[{k:'id',w:110,l:'كود الحساب',a:'c'},{k:'shop',w:370,l:'المحل',a:'r'},{k:'main',w:140,l:'الرئيسي',a:'n'},{k:'air',w:140,l:'الإيرتايم',a:'n'},{k:'serial',w:130,l:'السيريال',a:'c'}];
+  const noRep=!$('rep').value;
+  const cols=[{k:'id',w:110,l:'كود الحساب',a:'c'},{k:'shop',w:noRep?250:370,l:'المحل',a:'r'},...(noRep?[{k:'user',w:120,l:'المندوب',a:'c'}]:[]),{k:'main',w:140,l:'الرئيسي',a:'n'},{k:'air',w:140,l:'الإيرتايم',a:'n'},{k:'serial',w:130,l:'السيريال',a:'c'}];
   let xr=W-10; const pos=cols.map(c=>{const o={...c,x1:xr,x0:xr-c.w};xr-=c.w;return o});
   const y0=top;
   x.fillStyle='#e2e8f0';x.fillRect(xr,y0,W-10-xr,rh);
@@ -109,7 +123,8 @@ function drawPage(rows,pg,total){
   pos.forEach(c=>{x.beginPath();x.moveTo(c.x0,y0);x.lineTo(c.x0,y0+rh+rows.length*rh);x.stroke()});
   return cv;
 }
-const fname=()=>`${$('rep').value||'all'}_${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}`;
+const expTitle=()=>$('rep').value||($('sup').value?'كل مناديب '+$('sup').value:'كل المناديب');
+const fname=()=>`${$('rep').value||$('sup').value||'all'}_${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}`;
 function dl(url,name){const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()}
 $('bImg').onclick=async()=>{const ps=pages();for(let i=0;i<ps.length;i++){const cv=drawPage(ps[i],i+1,ps.length);dl(cv.toDataURL('image/png'),`${fname()}_${i+1}.png`);await new Promise(r=>setTimeout(r,400))}};
 function makePdf(pages){ // pages: [{jpeg:Uint8Array,w,h}] ; no external library
@@ -138,13 +153,14 @@ $('bPdf').onclick=()=>{const ps=pages();
   const pg=ps.map((p,i)=>{const cv=drawPage(p,i+1,ps.length);return{jpeg:dataUrlBytes(cv.toDataURL('image/jpeg',0.92)),w:cv.width,h:cv.height}});
   const url=URL.createObjectURL(makePdf(pg));dl(url,fname()+'.pdf');setTimeout(()=>URL.revokeObjectURL(url),10000)};
 $('bTxt').onclick=async()=>{const t=th();
-  const head=`${$('rep').value||'كل المناديب'} - الأرصدة${bal?' ('+fmtDate(bal.at)+')':''}`;
-  const lines=view.map(r=>{const c=cls(r,t);return `${r.id} | ${r.shop||'-'} | ${fmt(r.main)}${c.red?' 🔴':''} | ${fmt(r.air)}${c.yellow?' 🟡':''}`});
+  const head=`${expTitle()} - الأرصدة${bal?' ('+fmtDate(bal.at)+')':''}`;
+  const lines=view.map(r=>{const c=cls(r,t);return `${r.id} | ${r.shop||'-'} |${$('rep').value?'':' '+r.user+' |'} ${fmt(r.main)}${c.red?' 🔴':''} | ${fmt(r.air)}${c.yellow?' 🟡':''}`});
   const txt=head+'\n'+lines.join('\n');
   try{await navigator.clipboard.writeText(txt);$('note').textContent='تم النسخ ('+view.length+' سطر)'}catch(e){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();$('note').textContent='تم النسخ'}};
 
 $('fMaster').onchange=e=>e.target.files[0]&&loadMaster(e.target.files[0]);
 $('fBal').onchange=e=>e.target.files[0]&&loadBal(e.target.files[0]);
+$('sup').oninput=()=>{fillReps('');render()};
 ['rep','thMain','thAir','show','status'].forEach(i=>$(i).oninput=render);
 $('q').oninput=render;
 try{const t=JSON.parse(localStorage.getItem('th'));if(t){$('thMain').value=t.main;$('thAir').value=t.air}}catch(e){}
