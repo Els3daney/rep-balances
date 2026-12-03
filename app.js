@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const DB='fawry-balances';
+const DB='rep-balances';
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function kvGet(k){const d=await idb();return new Promise(res=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result)})}
 async function kvSet(k,v){const d=await idb();return new Promise(res=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res()})}
@@ -13,8 +13,9 @@ const num=v=>{const n=Number(v);return isFinite(n)?n:0};
 
 async function loadMaster(f){
   const rows=await readFile(f);
-  if(!rows.length||!('TerminalFawryID' in rows[0])){alert('الملف ده مش ملف الماكينات (مفيش عمود TerminalFawryID)');return}
-  const data=rows.map(r=>({id:s(r.TerminalFawryID),serial:s(r.TerminalSerial),status:s(r.StatusName),name:s(r.MerchantName),gov:s(r.GovernorateName),sup:s(r.Supervisor),user:s(r.UserName)}));
+  const idKey=rows.length?Object.keys(rows[0]).find(k=>/^terminal.*id$/i.test(k)):null;
+  if(!idKey){alert('الملف ده مش ملف الماكينات (مفيش عمود كود الماكينة)');return}
+  const data=rows.map(r=>({id:s(r[idKey]),serial:s(r.TerminalSerial),status:s(r.StatusName),name:s(r.MerchantName),gov:s(r.GovernorateName),sup:s(r.Supervisor),user:s(r.UserName)}));
   master={at:Date.now(),file:f.name,data};await kvSet('master',master);init();
 }
 async function loadBal(f){
