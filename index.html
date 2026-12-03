@@ -9,54 +9,80 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>أرصدة المحلات</h1><div id="stamp" class="muted"></div></header>
+<header class="top">
+  <div class="brand"><span class="logo">₤</span><h1>أرصدة المحلات</h1></div>
+  <div id="stamp" class="chip"></div>
+</header>
+
 <main>
-<section class="card" id="uploads">
-  <div class="up">
-    <label>ملف الماكينات (الأسماء والسيريال)
-      <input type="file" id="fMaster" accept=".xlsx,.csv"></label>
-    <div id="mInfo" class="muted">لم يُرفع بعد</div>
-  </div>
-  <div class="up">
-    <label>شيت الأرصدة
-      <input type="file" id="fBal" accept=".xlsx,.csv"></label>
-    <div id="bInfo" class="muted">لم يُرفع بعد</div>
-  </div>
-</section>
+  <section class="files">
+    <label class="tile" id="tMaster">
+      <input type="file" id="fMaster" accept=".xlsx,.csv" hidden>
+      <span class="ico">1</span>
+      <span class="tt"><b>ملف الماكينات</b><small id="mInfo">اضغط لرفع الملف</small></span>
+      <span class="ok">✓</span>
+    </label>
+    <label class="tile" id="tBal">
+      <input type="file" id="fBal" accept=".xlsx,.csv" hidden>
+      <span class="ico">2</span>
+      <span class="tt"><b>شيت الأرصدة</b><small id="bInfo">اضغط لرفع الملف</small></span>
+      <span class="ok">✓</span>
+    </label>
+  </section>
 
-<section class="card" id="controls">
-  <div class="row">
-    <label>المشرف <select id="sup"></select></label>
-    <label>المندوب <select id="rep"></select></label>
-    <label>الرئيسي أقل من <input type="number" id="thMain" value="500"></label>
-    <label>الإيرتايم أقل من <input type="number" id="thAir" value="300"></label>
-    <label>عرض <select id="show">
-      <option value="flag">الملوّن فقط</option>
-      <option value="all">الكل</option>
-      <option value="red">الأحمر فقط</option>
-      <option value="yellow">الأصفر فقط</option>
-    </select></label>
-    <label>حالة الماكينة <select id="status">
-      <option value="">الكل</option><option>Up&amp;Running</option><option>Suspended</option><option>Terminated</option>
-    </select></label>
-  </div>
-  <div class="row"><input type="search" id="q" placeholder="بحث بالاسم أو السيريال أو كود الحساب"></div>
-</section>
+  <section class="panel" id="filters">
+    <div class="grid2">
+      <label class="f"><span>المشرف</span><select id="sup"></select></label>
+      <label class="f"><span>المندوب</span><select id="rep"></select></label>
+    </div>
+    <div class="seg" id="seg">
+      <button data-v="flag" class="on">ملوّن</button>
+      <button data-v="all">الكل</button>
+      <button data-v="red">أحمر</button>
+      <button data-v="yellow">أصفر</button>
+    </div>
+    <div class="grid2">
+      <label class="f th"><span><i class="dot r"></i>الرئيسي أقل من</span><input type="number" id="thMain" value="500" inputmode="decimal"></label>
+      <label class="f th"><span><i class="dot y"></i>الإيرتايم أقل من</span><input type="number" id="thAir" value="300" inputmode="decimal"></label>
+    </div>
+    <input type="search" id="q" placeholder="بحث بالاسم أو السيريال أو كود الحساب">
+    <details class="more">
+      <summary>خيارات أخرى</summary>
+      <div class="grid2">
+        <label class="f"><span>حالة الماكينة</span>
+          <select id="status"><option value="">الكل</option><option>Up&amp;Running</option><option>Suspended</option><option>Terminated</option></select></label>
+      </div>
+      <div class="cols"><span class="muted">أعمدة الأرصدة الأخرى (تظهر لو فيها قيمة):</span>
+        <label><input type="checkbox" class="xc" value="cin" checked> كاش إن</label>
+        <label><input type="checkbox" class="xc" value="cout" checked> كاش أوت ومشتريات</label>
+        <label><input type="checkbox" class="xc" value="pts" checked> نقاط سوبر</label>
+        <label><input type="checkbox" class="xc" value="nota" checked> مستحقات نوتا</label>
+      </div>
+    </details>
+  </section>
 
-<section class="card"><h2>ملخص المناديب (حسب المشرف المختار)</h2><div class="scroll"><table id="sum"></table></div></section>
+  <section>
+    <h2>المناديب</h2>
+    <div id="cards" class="cards"></div>
+  </section>
 
-<section class="card">
-  <div class="row between"><h2 id="tTitle">الجدول</h2>
-    <div class="row">
-      <button id="bImg">صورة</button>
-      <button id="bPdf">PDF</button>
-      <button id="bTxt">نسخ كنص</button>
-    </div></div>
-  <div id="note" class="muted"></div>
-  <div class="scroll"><table id="tbl"></table></div>
-</section>
+  <section class="result">
+    <div class="rhead">
+      <div><h2 id="tTitle">الجدول</h2><div id="note" class="muted"></div></div>
+      <div class="acts">
+        <button id="bImg" class="pri">صورة</button>
+        <button id="bZip" class="sec" hidden>ZIP</button>
+        <button id="bPdf" class="sec">PDF</button>
+        <button id="bTxt" class="sec">نسخ نص</button>
+      </div>
+    </div>
+    <div class="scroll"><table id="tbl"></table></div>
+  </section>
 
-<section class="card" id="unm" hidden><h2>حسابات غير موجودة في ملف الماكينات</h2><div class="scroll"><table id="unmT"></table></div></section>
+  <section class="result" id="unm" hidden>
+    <h2>حسابات غير موجودة في ملف الماكينات</h2>
+    <div class="scroll"><table id="unmT"></table></div>
+  </section>
 </main>
 <script src="xlsx.mini.min.js"></script>
 <script src="app.js"></script>
